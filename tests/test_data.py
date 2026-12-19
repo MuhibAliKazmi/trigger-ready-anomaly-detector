@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from src.data import RawJets, load_raw_jets
+from src.data import RawJets, load_raw_jets, split_qcd_indices
 
 ROOT = Path(__file__).resolve().parents[1]
 VAL_PATH = ROOT / "data" / "val.h5"
@@ -42,3 +42,28 @@ def test_first_constituent_values(val_data):
 def test_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError, match="Jet data file not found"):
         load_raw_jets(tmp_path / "missing.h5")
+
+
+def test_split_qcd_indices_uses_qcd_only_and_is_disjoint():
+    labels = np.array([0] * 10 + [1] * 5)
+
+    train, validation, evaluation = split_qcd_indices(
+        labels, eval_fraction=0.2, validation_fraction=0.1, seed=7
+    )
+
+    subsets = [train, validation, evaluation]
+    combined = np.concatenate(subsets)
+    assert np.all(labels[combined] == 0)
+    assert np.unique(combined).size == combined.size
+    assert set(combined.tolist()) == set(np.flatnonzero(labels == 0).tolist())
+    assert (train.size, validation.size, evaluation.size) == (7, 1, 2)
+
+
+def test_split_qcd_indices_is_deterministic():
+    labels = np.array([0] * 20 + [1] * 3)
+
+    first = split_qcd_indices(labels, seed=11)
+    second = split_qcd_indices(labels, seed=11)
+
+    for first_part, second_part in zip(first, second):
+        assert np.array_equal(first_part, second_part)

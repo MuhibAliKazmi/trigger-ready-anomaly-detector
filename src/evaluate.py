@@ -1,0 +1,224 @@
+"""Score jets and compute ROC AUC and TPR at 1% FPR for Stage 1."""
+
+import os
+
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+
+import argparse
+import json
+import platform
+import time
+from pathlib import Path
+
+import keras
+import numpy as np
+import yaml
+from sklearn.metrics import roc_auc_score, roc_curve
+
+from src.data import load_raw_jets, split_qcd_indices
+from src.features import Scaler, extract_features
+
+
+def anomaly_scores(original: np.ndarray, reconstructed: np.ndarray) -> np.ndarray:
+    """Return per-jet mean squared reconstruction error."""
+    original = np.asarray(original, dtype=np.float32)
+    reconstructed = np.asarray(reconstructed, dtype=np.float32)
+    if original.shape != reconstructed.shape:
+        raise ValueError("original and reconstructed arrays must have the same shape")
+    if original.ndim != 2:
+        raise ValueError("original and reconstructed arrays must be two-dimensional")
+    return np.mean(np.square(reconstructed - original), axis=1, dtype=np.float64)
+
+
+def reconstruction_scores(
+    model: keras.Model, features: np.ndarray, batch_size: int = 1024
+) -> np.ndarray:
+    """Reconstruct features in batches and return one anomaly score per jet."""
+    features = np.asarray(features, dtype=np.float32)
+    scores = np.empty(features.shape[0], dtype=np.float64)
+    for start in range(0, features.shape[0], batch_size):
+        batch = features[start : start + batch_size]
+        reconstructed = np.asarray(model(batch, training=False))
+        scores[start : start + batch.shape[0]] = anomaly_scores(batch, reconstructed)
+    return scores
+
+
+def tpr_at_fpr(
+    labels: np.ndarray, scores: np.ndarray, target_fpr: float = 0.01
+) -> float:
+    """Return the highest TPR whose false positive rate is at most target_fpr."""
+    labels = np.asarray(labels)
+    scores = np.asarray(scores)
+    if labels.shape != scores.shape or labels.ndim != 1:
+        raise ValueError("labels and scores must be one-dimensional and the same size")
+    if not 0.0 < target_fpr <= 1.0:
+        raise ValueError("target_fpr must be in (0, 1]")
+    if np.unique(labels).size != 2:
+        raise ValueError("labels must contain both QCD (0) and top (1) jets")
+
+    fpr, tpr, _ = roc_curve(labels, scores)
+    index = int(np.searchsorted(fpr, target_fpr, side="right")) - 1
+    return float(tpr[index])
+
+
+def compute_metrics(labels: np.ndarray, scores: np.ndarray) -> dict[str, float]:
+    """Compute ROC AUC and TPR at 1% false positive rate."""
+    labels = np.asarray(labels)
+    scores = np.asarray(scores)
+    if labels.shape != scores.shape or labels.ndim != 1:
+        raise ValueError("labels and scores must be one-dimensional and the same size")
+    if np.unique(labels).size != 2:
+        raise ValueError("labels must contain both QCD (0) and top (1) jets")
+    return {
+        "roc_auc": float(roc_auc_score(labels, scores)),
+        "tpr_at_1pct_fpr": tpr_at_fpr(labels, scores, 0.01),
+    }
+
+
+def load_scaler(path: Path) -> Scaler:
+    """Load the saved feature mean and standard deviation."""
+    with np.load(path) as data:
+        return Scaler(
+            mean=data["mean"].astype(np.float32),
+            std=data["std"].astype(np.float32),
+        )
+
+
+def measure_inference_time(
+    model: keras.Model,
+    features: np.ndarray,
+    batch_size: int,
+    max_batches: int,
+    repeats: int,
+) -> dict[str, float | int]:
+    """Measure CPU inference time per batch after warm-up."""
+    n_available = int(np.ceil(features.shape[0] / batch_size))
+    n_batches = min(max_batches, n_available)
+    if n_batches <= 0 or repeats <= 0:
+        raise ValueError("Need at least one batch and one repeat.")
+
+    batches = [
+        np.asarray(features[index * batch_size : (index + 1) * batch_size], dtype=np.float32)
+        for index in range(n_batches)
+    ]
+    for _ in range(2):
+        np.asarray(model(batches[0], training=False))
+
+    durations_ms: list[float] = []
+    for _ in range(repeats):
+        for batch in batches:
+            start = time.perf_counter()
+            np.asarray(model(batch, training=False))
+            durations_ms.append((time.perf_counter() - start) * 1000.0)
+
+    values = np.asarray(durations_ms, dtype=np.float64)
+    return {
+        "ms_per_batch_mean": float(values.mean()),
+        "ms_per_batch_median": float(np.median(values)),
+        "timed_batches": n_batches,
+        "repeats": repeats,
+    }
+
+
+def cpu_description() -> str:
+    """Describe the CPU and logical core count used for timing."""
+    name = platform.processor() or "unknown CPU"
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.is_file():
+        for line in cpuinfo.read_text(encoding="utf-8").splitlines():
+            if line.startswith("model name"):
+                name = line.split(":", 1)[1].strip()
+                break
+    return f"{name}; {os.cpu_count()} logical CPUs; CPU only"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--config", type=Path, default=Path("configs/stage1.yaml")
+    )
+    args = parser.parse_args(argv)
+
+    with args.config.open("r", encoding="utf-8") as handle:
+        config = yaml.safe_load(handle)
+
+    seed = int(config["seed"])
+    raw = load_raw_jets(config["data"]["path"])
+    labels = raw.labels
+    features = extract_features(raw.momenta)
+    del raw
+
+    train_indices, validation_indices, eval_qcd_indices = split_qcd_indices(
+        labels,
+        eval_fraction=float(config["data"]["eval_qcd_fraction"]),
+        validation_fraction=float(config["data"]["validation_fraction"]),
+        seed=seed,
+    )
+    top_indices = np.flatnonzero(labels == 1)
+    eval_indices = np.concatenate((eval_qcd_indices, top_indices))
+
+    artifacts = config["artifacts"]
+    model_dir = Path(artifacts["model_dir"])
+    model_path = model_dir / artifacts["model_file"]
+    scaler_path = model_dir / artifacts["scaler_file"]
+    metrics_path = Path(artifacts["metrics_file"])
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+
+    scaler = load_scaler(scaler_path)
+    model = keras.models.load_model(model_path, compile=False)
+    evaluation_features = scaler.transform(features[eval_indices])
+    evaluation_labels = labels[eval_indices]
+    del features
+
+    evaluation = config["evaluation"]
+    batch_size = int(evaluation["batch_size"])
+    scores = reconstruction_scores(model, evaluation_features, batch_size)
+    metrics = compute_metrics(evaluation_labels, scores)
+    timing = measure_inference_time(
+        model,
+        evaluation_features,
+        batch_size,
+        max_batches=int(evaluation["timing_batches"]),
+        repeats=int(evaluation["timing_repeats"]),
+    )
+
+    report = {
+        **metrics,
+        "n_train_qcd": int(train_indices.size),
+        "n_validation_qcd": int(validation_indices.size),
+        "n_eval_qcd": int(eval_qcd_indices.size),
+        "n_eval_top": int(top_indices.size),
+        "n_eval_total": int(eval_indices.size),
+        "parameters": int(model.count_params()),
+        "model_file": str(model_path),
+        "model_size_bytes": int(model_path.stat().st_size),
+        "score": "per-jet mean squared reconstruction error over 48 standardised features",
+        "inference": {
+            "batch_size": batch_size,
+            "hardware": cpu_description(),
+            **timing,
+        },
+        "seed": seed,
+    }
+    with metrics_path.open("w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+
+    print(f"ROC AUC: {report['roc_auc']:.6f}")
+    print(f"TPR at 1% FPR: {report['tpr_at_1pct_fpr']:.6f}")
+    print(f"Evaluation QCD jets: {eval_qcd_indices.size}")
+    print(f"Evaluation top jets: {top_indices.size}")
+    print(f"Model parameters: {report['parameters']}")
+    print(f"Model file size: {report['model_size_bytes']} bytes")
+    print(
+        f"CPU inference: {timing['ms_per_batch_mean']:.3f} ms per batch "
+        f"(mean, batch size {batch_size}, {timing['timed_batches']} batches, "
+        f"{timing['repeats']} repeats)"
+    )
+    print(f"Hardware: {report['inference']['hardware']}")
+    print(f"Saved metrics: {metrics_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
