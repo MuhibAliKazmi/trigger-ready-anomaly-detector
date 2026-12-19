@@ -1,0 +1,27 @@
+seed: 42
+
+data:
+  path: data/val.h5
+  eval_qcd_fraction: 0.2
+  validation_fraction: 0.1
+
+model:
+  layer_sizes: [48, 32, 16, 8, 16, 32, 48]
+
+training:
+  epochs: 30
+  batch_size: 256
+  learning_rate: 0.001
+  patience: 5
+
+artifacts:
+  model_dir: models
+  model_file: stage1_autoencoder.keras
+  scaler_file: stage1_scaler.npz
+  metrics_file: results/stage1_metrics.json
+  training_file: results/stage1_training.json
+
+evaluation:
+  batch_size: 1024
+  timing_batches: 20
+  timing_repeats: 5
