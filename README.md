@@ -41,7 +41,7 @@ is kept untouched for final evaluation.
 - `src/evaluate.py` — anomaly scores, ROC AUC, TPR at 1% FPR, and CPU timing.
 - `tests/` — feature, data, model, and metric tests.
 - `scripts/smoke_test_hls4ml.py` — Stage 3 environment smoke test only.
-- `results/` — computed Stage 1 metrics and training summary.
+- `results/` — computed metrics, training summary, ROC curve, and score histogram.
 - `docs/learning-log.md` — your own notes after each step.
 
 ## How to run
@@ -55,6 +55,25 @@ python3 -m venv .venv
 
 Put the data files in `data/`. The development run uses `data/val.h5`. Do not use
 `data/test.h5` until final evaluation.
+
+### Download and verify `train.h5`
+
+`data/train.h5` is not used for the current results. When you need it, download
+only `train.h5` from Zenodo and check its MD5 checksum:
+
+```bash
+curl -L --fail -o data/train.h5 \
+  "https://zenodo.org/api/records/2603256/files/train.h5/content"
+printf '%s  %s\n' 45663819f47c13724f67eb0fd80bfa5c data/train.h5 | md5sum -c -
+```
+
+The expected output is `data/train.h5: OK`. The official size is 1,038,496,555
+bytes. The official checksum and size come from the Zenodo record metadata.
+
+Memory note: `data/val.h5` (403,000 rows) peaked at 1.29 GiB (1.38 GB) with
+`load_raw_jets`. `train.h5` has about 1.2 million rows, so the same loader should
+peak at about 3.8 GiB (4.1 GB), with a safe planning budget of 4–5 GB. This
+estimate covers loading only, not feature extraction or training.
 
 Run the tests:
 
@@ -82,7 +101,7 @@ Stage 1.
 
 These are the computed Stage 1 development results from `data/val.h5`. They come
 from `results/stage1_training.json` and `results/stage1_metrics.json`. This is not
-a final test result, because `data/test.h5` was not used.
+a final test result, because neither `data/train.h5` nor `data/test.h5` was used.
 
 | Item | Measured value |
 | --- | --- |
@@ -138,11 +157,16 @@ Reference tutorials and documentation:
 - Lewis Tunstall, *Deep Learning for Particle Physicists*:
   https://lewtun.github.io/dl4phys/
 
-## Scope and limitations
+## Limitations
 
 - The dataset is **simulated Monte Carlo data**, not real detector data. It does
   not include pile-up or multiple interactions.
 - Top jets are an **anomaly proxy**, not a true new-physics anomaly.
+- The dataset has a **50/50 class balance** between QCD and top jets. Real LHC
+  collisions have far fewer top jets than QCD jets, so these results do not
+  predict real trigger rates.
+- All results use **`val.h5` only**. No results use `train.h5` or `test.h5` yet,
+  so these are development results, not final test results.
 - This project is **not affiliated with CERN**.
 - Stage 1 is not quantized and is not an FPGA implementation. Stage 3 work comes
   later.
