@@ -20,6 +20,8 @@ artifacts:
   scaler_file: stage1_scaler.npz
   metrics_file: results/stage1_metrics.json
   training_file: results/stage1_training.json
+  roc_curve_file: results/roc_curve.png
+  score_histogram_file: results/score_histogram.png
 
 evaluation:
   batch_size: 1024

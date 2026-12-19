@@ -1,7 +1,13 @@
 import numpy as np
 import pytest
 
-from src.evaluate import anomaly_scores, compute_metrics, tpr_at_fpr
+from src.evaluate import (
+    anomaly_scores,
+    compute_metrics,
+    plot_roc_curve,
+    plot_score_histogram,
+    tpr_at_fpr,
+)
 
 
 def test_anomaly_score_is_mean_squared_error_per_jet():
@@ -40,3 +46,20 @@ def test_compute_metrics_returns_auc_and_tpr_at_one_percent():
     metrics = compute_metrics(labels, scores)
 
     assert metrics == {"roc_auc": 1.0, "tpr_at_1pct_fpr": 1.0}
+
+
+def test_plot_helpers_write_png_files(tmp_path):
+    labels = np.array([0] * 20 + [1] * 20)
+    scores = np.concatenate(
+        (np.linspace(0.1, 0.8, 20), np.linspace(0.4, 1.2, 20))
+    )
+    roc_path = tmp_path / "roc.png"
+    histogram_path = tmp_path / "histogram.png"
+
+    plot_roc_curve(labels, scores, roc_path)
+    plot_score_histogram(labels, scores, histogram_path)
+
+    for path in (roc_path, histogram_path):
+        assert path.is_file()
+        assert path.stat().st_size > 1000
+        assert path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")

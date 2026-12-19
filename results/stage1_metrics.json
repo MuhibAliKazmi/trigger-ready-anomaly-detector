@@ -10,11 +10,15 @@
   "model_file": "models/stage1_autoencoder.keras",
   "model_size_bytes": 94801,
   "score": "per-jet mean squared reconstruction error over 48 standardised features",
+  "plots": {
+    "roc_curve": "results/roc_curve.png",
+    "score_histogram": "results/score_histogram.png"
+  },
   "inference": {
     "batch_size": 1024,
     "hardware": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz; 12 logical CPUs; CPU only",
-    "ms_per_batch_mean": 4.519474119988445,
-    "ms_per_batch_median": 4.363879000266024,
+    "ms_per_batch_mean": 4.37701103006475,
+    "ms_per_batch_median": 4.176180500508053,
     "timed_batches": 20,
     "repeats": 5
   },

@@ -12,6 +12,10 @@ import time
 from pathlib import Path
 
 import keras
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import yaml
 from sklearn.metrics import roc_auc_score, roc_curve
@@ -74,6 +78,87 @@ def compute_metrics(labels: np.ndarray, scores: np.ndarray) -> dict[str, float]:
         "roc_auc": float(roc_auc_score(labels, scores)),
         "tpr_at_1pct_fpr": tpr_at_fpr(labels, scores, 0.01),
     }
+
+
+def plot_roc_curve(
+    labels: np.ndarray, scores: np.ndarray, output_path: Path
+) -> None:
+    """Save the ROC curve with AUC and the 1% FPR marker."""
+    fpr, tpr, _ = roc_curve(labels, scores)
+    auc = roc_auc_score(labels, scores)
+    tpr_at_one_percent = tpr_at_fpr(labels, scores, 0.01)
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    fig, ax = plt.subplots(figsize=(6.4, 5.2))
+    ax.plot(fpr, tpr, color="tab:blue", linewidth=2.0, label=f"Autoencoder (AUC = {auc:.3f})")
+    ax.axvline(0.01, color="tab:red", linestyle=":", linewidth=1.5, label="1% FPR")
+    ax.scatter(
+        [0.01],
+        [tpr_at_one_percent],
+        color="tab:red",
+        zorder=3,
+        label=f"TPR at 1% FPR = {tpr_at_one_percent:.4f}",
+    )
+    ax.plot([0, 1], [0, 1], color="gray", linestyle="--", linewidth=1.0, label="Random")
+    ax.set_xlim(0.0, 1.0)
+    ax.set_ylim(0.0, 1.01)
+    ax.set_xlabel("False positive rate (QCD)")
+    ax.set_ylabel("True positive rate (top)")
+    ax.set_title("Stage 1 ROC curve on held-out QCD and top jets")
+    ax.grid(alpha=0.3)
+    ax.legend(loc="lower right", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+
+
+def plot_score_histogram(
+    labels: np.ndarray, scores: np.ndarray, output_path: Path
+) -> None:
+    """Save a QCD vs top histogram of per-jet anomaly scores."""
+    labels = np.asarray(labels)
+    scores = np.asarray(scores)
+    qcd_scores = scores[labels == 0]
+    top_scores = scores[labels == 1]
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    lower = float(np.quantile(scores, 0.001))
+    upper = float(np.quantile(scores, 0.999))
+    if upper <= lower:
+        upper = lower + 1.0
+    bins = np.linspace(lower, upper, 81)
+
+    fig, ax = plt.subplots(figsize=(6.4, 5.2))
+    ax.hist(
+        qcd_scores,
+        bins=bins,
+        density=True,
+        histtype="stepfilled",
+        alpha=0.35,
+        color="tab:blue",
+        label=f"QCD (n={qcd_scores.size:,})",
+    )
+    ax.hist(
+        top_scores,
+        bins=bins,
+        density=True,
+        histtype="step",
+        linewidth=1.8,
+        color="tab:orange",
+        label=f"Top (n={top_scores.size:,})",
+    )
+    ax.set_yscale("log")
+    ax.set_xlim(lower, upper)
+    ax.set_xlabel("Anomaly score (per-jet reconstruction MSE)")
+    ax.set_ylabel("Density (log scale)")
+    ax.set_title("Score distribution: QCD vs top jets")
+    ax.grid(alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
 
 
 def load_scaler(path: Path) -> Scaler:
@@ -164,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
     scaler_path = model_dir / artifacts["scaler_file"]
     metrics_path = Path(artifacts["metrics_file"])
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    roc_curve_path = Path(artifacts["roc_curve_file"])
+    score_histogram_path = Path(artifacts["score_histogram_file"])
 
     scaler = load_scaler(scaler_path)
     model = keras.models.load_model(model_path, compile=False)
@@ -175,6 +262,8 @@ def main(argv: list[str] | None = None) -> int:
     batch_size = int(evaluation["batch_size"])
     scores = reconstruction_scores(model, evaluation_features, batch_size)
     metrics = compute_metrics(evaluation_labels, scores)
+    plot_roc_curve(evaluation_labels, scores, roc_curve_path)
+    plot_score_histogram(evaluation_labels, scores, score_histogram_path)
     timing = measure_inference_time(
         model,
         evaluation_features,
@@ -194,6 +283,10 @@ def main(argv: list[str] | None = None) -> int:
         "model_file": str(model_path),
         "model_size_bytes": int(model_path.stat().st_size),
         "score": "per-jet mean squared reconstruction error over 48 standardised features",
+        "plots": {
+            "roc_curve": str(roc_curve_path),
+            "score_histogram": str(score_histogram_path),
+        },
         "inference": {
             "batch_size": batch_size,
             "hardware": cpu_description(),
@@ -216,6 +309,8 @@ def main(argv: list[str] | None = None) -> int:
         f"{timing['repeats']} repeats)"
     )
     print(f"Hardware: {report['inference']['hardware']}")
+    print(f"Saved ROC curve: {roc_curve_path}")
+    print(f"Saved score histogram: {score_histogram_path}")
     print(f"Saved metrics: {metrics_path}")
     return 0
 
