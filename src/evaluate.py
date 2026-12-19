@@ -21,7 +21,7 @@ import yaml
 from sklearn.metrics import roc_auc_score, roc_curve
 
 from src.data import load_raw_jets, split_qcd_indices
-from src.features import Scaler, extract_features
+from src.features import N_CONSTITUENTS, Scaler, extract_features
 
 
 def anomaly_scores(original: np.ndarray, reconstructed: np.ndarray) -> np.ndarray:
@@ -33,6 +33,17 @@ def anomaly_scores(original: np.ndarray, reconstructed: np.ndarray) -> np.ndarra
     if original.ndim != 2:
         raise ValueError("original and reconstructed arrays must be two-dimensional")
     return np.mean(np.square(reconstructed - original), axis=1, dtype=np.float64)
+
+
+def constituent_count_scores(momenta: np.ndarray) -> np.ndarray:
+    """Return the number of non-zero constituent slots for each jet."""
+    momenta = np.asarray(momenta)
+    if momenta.ndim != 3 or momenta.shape[1:] != (N_CONSTITUENTS, 4):
+        raise ValueError(
+            f"momenta must have shape (n_jets, {N_CONSTITUENTS}, 4), "
+            f"got {momenta.shape}"
+        )
+    return np.any(momenta != 0, axis=2).sum(axis=1).astype(np.float64)
 
 
 def reconstruction_scores(
@@ -232,6 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     raw = load_raw_jets(config["data"]["path"])
     labels = raw.labels
     features = extract_features(raw.momenta)
+    baseline_scores = constituent_count_scores(raw.momenta)
     del raw
 
     train_indices, validation_indices, eval_qcd_indices = split_qcd_indices(
@@ -257,6 +269,9 @@ def main(argv: list[str] | None = None) -> int:
     evaluation_features = scaler.transform(features[eval_indices])
     evaluation_labels = labels[eval_indices]
     del features
+    baseline_metrics = compute_metrics(
+        evaluation_labels, baseline_scores[eval_indices]
+    )
 
     evaluation = config["evaluation"]
     batch_size = int(evaluation["batch_size"])
@@ -274,6 +289,10 @@ def main(argv: list[str] | None = None) -> int:
 
     report = {
         **metrics,
+        "baseline_constituent_count": {
+            "score": "number of non-zero constituent slots; higher means more anomalous",
+            **baseline_metrics,
+        },
         "n_train_qcd": int(train_indices.size),
         "n_validation_qcd": int(validation_indices.size),
         "n_eval_qcd": int(eval_qcd_indices.size),
@@ -299,6 +318,11 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"ROC AUC: {report['roc_auc']:.6f}")
     print(f"TPR at 1% FPR: {report['tpr_at_1pct_fpr']:.6f}")
+    print(f"Baseline count ROC AUC: {baseline_metrics['roc_auc']:.6f}")
+    print(
+        "Baseline count TPR at 1% FPR: "
+        f"{baseline_metrics['tpr_at_1pct_fpr']:.6f}"
+    )
     print(f"Evaluation QCD jets: {eval_qcd_indices.size}")
     print(f"Evaluation top jets: {top_indices.size}")
     print(f"Model parameters: {report['parameters']}")

@@ -99,8 +99,16 @@ a final test result, because `data/test.h5` was not used.
 | TPR at 1% FPR | 0.035018 (3.5018% of top jets) |
 | Model parameters | 4,504 |
 | Saved model file size | 94,801 bytes |
-| CPU inference, batch size 1024 | 4.384 ms per batch (mean) |
-| CPU inference, batch size 1024 | 4.188 ms per batch (median) |
+| CPU inference, batch size 1024 | 4.238 ms per batch (mean) |
+| CPU inference, batch size 1024 | 4.120 ms per batch (median) |
+
+The trivial baseline uses the number of non-zero constituent slots as its score.
+A higher count means a more anomalous jet.
+
+| Baseline item | Measured value |
+| --- | --- |
+| Constituent-count ROC AUC | 0.703492 |
+| Constituent-count TPR at 1% FPR | 0.009648 (0.9648% of top jets) |
 
 Timing used 20 batches repeated 5 times after warm-up, on an Intel Core
 i7-8850H CPU at 2.60 GHz, 12 logical CPUs, CPU only. TPR at 1% FPR is the

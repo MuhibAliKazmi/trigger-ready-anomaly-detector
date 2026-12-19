@@ -4,6 +4,7 @@ import pytest
 from src.evaluate import (
     anomaly_scores,
     compute_metrics,
+    constituent_count_scores,
     plot_roc_curve,
     plot_score_histogram,
     tpr_at_fpr,
@@ -46,6 +47,22 @@ def test_compute_metrics_returns_auc_and_tpr_at_one_percent():
     metrics = compute_metrics(labels, scores)
 
     assert metrics == {"roc_auc": 1.0, "tpr_at_1pct_fpr": 1.0}
+
+
+def test_constituent_count_scores_counts_nonzero_slots():
+    momenta = np.zeros((2, 200, 4), dtype=np.float32)
+    momenta[0, 0] = [1.0, 0.0, 0.0, 0.0]
+    momenta[0, 1] = [0.0, 0.0, 0.0, 2.0]
+    momenta[1, 5] = [3.0, 4.0, 0.0, 0.0]
+
+    scores = constituent_count_scores(momenta)
+
+    assert scores.tolist() == [2.0, 1.0]
+
+
+def test_constituent_count_scores_rejects_wrong_shape():
+    with pytest.raises(ValueError, match="momenta must have shape"):
+        constituent_count_scores(np.zeros((2, 199, 4), dtype=np.float32))
 
 
 def test_plot_helpers_write_png_files(tmp_path):
