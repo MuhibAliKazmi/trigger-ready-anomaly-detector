@@ -91,16 +91,16 @@ a final test result, because `data/test.h5` was not used.
 | Held-out QCD evaluation jets | 40,301 |
 | Top evaluation jets | 201,497 |
 | Seed | 42 |
-| Epochs run | 30 (configured 30) |
-| Best epoch | 30 |
-| Best training MSE | 0.483803 |
-| Best validation MSE | 0.491748 |
-| ROC AUC | 0.853780 |
-| TPR at 1% FPR | 0.027782 (2.7782% of top jets) |
+| Epochs run | 200 (configured 200) |
+| Best epoch | 199 |
+| Best training MSE | 0.458971 |
+| Best validation MSE | 0.466646 |
+| ROC AUC | 0.855039 |
+| TPR at 1% FPR | 0.035018 (3.5018% of top jets) |
 | Model parameters | 4,504 |
 | Saved model file size | 94,801 bytes |
-| CPU inference, batch size 1024 | 4.519 ms per batch (mean) |
-| CPU inference, batch size 1024 | 4.364 ms per batch (median) |
+| CPU inference, batch size 1024 | 4.384 ms per batch (mean) |
+| CPU inference, batch size 1024 | 4.188 ms per batch (median) |
 
 Timing used 20 batches repeated 5 times after warm-up, on an Intel Core
 i7-8850H CPU at 2.60 GHz, 12 logical CPUs, CPU only. TPR at 1% FPR is the

@@ -1,6 +1,6 @@
 {
-  "roc_auc": 0.853780201574678,
-  "tpr_at_1pct_fpr": 0.027782051345677603,
+  "roc_auc": 0.8550386770988976,
+  "tpr_at_1pct_fpr": 0.03501789108522708,
   "n_train_qcd": 145082,
   "n_validation_qcd": 16120,
   "n_eval_qcd": 40301,
@@ -17,8 +17,8 @@
   "inference": {
     "batch_size": 1024,
     "hardware": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz; 12 logical CPUs; CPU only",
-    "ms_per_batch_mean": 4.37701103006475,
-    "ms_per_batch_median": 4.176180500508053,
+    "ms_per_batch_mean": 4.383699810114194,
+    "ms_per_batch_median": 4.188338500171085,
     "timed_batches": 20,
     "repeats": 5
   },
