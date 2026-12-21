@@ -170,9 +170,18 @@ jet. PCA is deterministic, so it has no seed loop.
 | PCA (8 components, fitted once) ROC AUC | 0.858519 |
 | PCA (8 components, fitted once) TPR at 1% FPR | 0.022105 (2.2105% of top jets) |
 
-The PCA baseline has a higher ROC AUC than the autoencoder mean (0.858519 vs
-0.851901) but a lower TPR at 1% FPR (0.022105 vs 0.031476). A simple linear
-baseline is close to the autoencoder on ROC AUC.
+Plain findings:
+
+- A simple linear PCA baseline matches the autoencoder. The PCA ROC AUC is
+  0.858519. The autoencoder mean is 0.851901 ± 0.003134 over 3 seeds. The PCA
+  ROC AUC is slightly higher than the autoencoder mean, and the gap is small.
+- Both methods are modest at 1% FPR. At 1% FPR, the autoencoder flags
+  3.15% ± 0.27% of top jets, and PCA flags 2.21% of top jets. Most top jets are
+  missed at this false-positive rate.
+- An earlier result (ROC AUC 0.855039, TPR at 1% FPR 0.035018) used a smaller
+  held-out evaluation set. That run trained on a QCD subset of `val.h5` and
+  evaluated on a held-out slice of the same file. It is not directly comparable
+  to the results above.
 
 ### Bottleneck sweep
 
