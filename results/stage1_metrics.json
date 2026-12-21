@@ -1,37 +1,72 @@
 {
-  "roc_auc": 0.8550386770988976,
-  "tpr_at_1pct_fpr": 0.03501789108522708,
+  "autoencoder": {
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "aggregation": "mean and population standard deviation (ddof=0) across model seeds",
+    "score": "per-jet mean squared reconstruction error over 48 standardised features",
+    "per_seed": [
+      {
+        "seed": 0,
+        "model_file": "models/stage1_autoencoder_seed0.keras",
+        "model_size_bytes": 94801,
+        "roc_auc": 0.8483988791418108,
+        "tpr_at_1pct_fpr": 0.029017801753872266
+      },
+      {
+        "seed": 1,
+        "model_file": "models/stage1_autoencoder_seed1.keras",
+        "model_size_bytes": 94801,
+        "roc_auc": 0.8513012096536943,
+        "tpr_at_1pct_fpr": 0.030243626455977012
+      },
+      {
+        "seed": 2,
+        "model_file": "models/stage1_autoencoder_seed2.keras",
+        "model_size_bytes": 94801,
+        "roc_auc": 0.8560041332611873,
+        "tpr_at_1pct_fpr": 0.03516677667657583
+      }
+    ],
+    "roc_auc_mean": 0.8519014073522309,
+    "roc_auc_std": 0.0031337039333744505,
+    "tpr_at_1pct_fpr_mean": 0.031476068295475036,
+    "tpr_at_1pct_fpr_std": 0.0026572740187164575
+  },
+  "train_data": "data/train.h5",
+  "eval_data": "data/val.h5",
   "baseline_constituent_count": {
     "score": "number of non-zero constituent slots; higher means more anomalous",
-    "roc_auc": 0.7034918334782797,
-    "tpr_at_1pct_fpr": 0.009647786319399295
+    "roc_auc": 0.7037829818257374,
+    "tpr_at_1pct_fpr": 0.0084517387355643
   },
   "baseline_pca": {
     "n_components": 8,
     "score": "per-jet mean squared reconstruction error over 48 standardised features; PCA fitted on QCD training features only",
-    "roc_auc": 0.8568616269447449,
-    "tpr_at_1pct_fpr": 0.023285706486945217
+    "roc_auc": 0.8585188017345508,
+    "tpr_at_1pct_fpr": 0.022104547462245095
   },
-  "n_train_qcd": 145082,
-  "n_validation_qcd": 16120,
-  "n_eval_qcd": 40301,
+  "n_train_qcd": 544971,
+  "n_validation_qcd": 60552,
+  "n_eval_qcd": 201503,
   "n_eval_top": 201497,
-  "n_eval_total": 241798,
+  "n_eval_total": 403000,
   "parameters": 4504,
-  "model_file": "models/stage1_autoencoder.keras",
-  "model_size_bytes": 94801,
-  "score": "per-jet mean squared reconstruction error over 48 standardised features",
   "plots": {
     "roc_curve": "results/roc_curve.png",
-    "score_histogram": "results/score_histogram.png"
+    "score_histogram": "results/score_histogram.png",
+    "seed": 0
   },
   "inference": {
     "batch_size": 1024,
     "hardware": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz; 12 logical CPUs; CPU only",
-    "ms_per_batch_mean": 5.204252179964897,
-    "ms_per_batch_median": 4.885178999757045,
+    "seed": 0,
+    "ms_per_batch_mean": 5.807276269988506,
+    "ms_per_batch_median": 5.605434500466799,
     "timed_batches": 20,
     "repeats": 5
   },
-  "seed": 42
+  "split_seed": 42
 }

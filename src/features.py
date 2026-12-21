@@ -8,6 +8,7 @@ N_CONSTITUENTS = 200
 N_SELECTED = 16
 FEATURES_PER_CONSTITUENT = 3
 N_FEATURES = N_SELECTED * FEATURES_PER_CONSTITUENT
+FEATURE_CHUNK_SIZE = 100_000
 
 
 @dataclass(frozen=True)
@@ -27,13 +28,18 @@ def _wrap_delta_phi(delta_phi: np.ndarray) -> np.ndarray:
     return (delta_phi + np.pi) % (2.0 * np.pi) - np.pi
 
 
-def extract_features(momenta: np.ndarray) -> np.ndarray:
+def extract_features(
+    momenta: np.ndarray, chunk_size: int = FEATURE_CHUNK_SIZE
+) -> np.ndarray:
     """Return 48 features per jet from up to 200 constituent four-momenta.
 
     Input shape is (n_jets, 200, 4) with E, PX, PY, PZ per constituent. The
     16 highest-pT constituents are kept. For each one the features are:
     relative pT (particle pT / jet pT), delta-eta and delta-phi from the jet
     four-vector axis. Missing slots are filled with three zeros.
+
+    Rows are processed in chunks to limit peak memory while the full momenta
+    array stays in memory.
 
     Output shape is (n_jets, 48), ordered as
     [relative pT, delta-eta, delta-phi] for slot 0 to slot 15.
@@ -44,9 +50,20 @@ def extract_features(momenta: np.ndarray) -> np.ndarray:
             f"momenta must have shape (n_jets, {N_CONSTITUENTS}, 4), "
             f"got {momenta.shape}"
         )
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
     if momenta.shape[0] == 0:
         return np.empty((0, N_FEATURES), dtype=np.float32)
 
+    features = np.empty((momenta.shape[0], N_FEATURES), dtype=np.float32)
+    for start in range(0, momenta.shape[0], chunk_size):
+        stop = min(start + chunk_size, momenta.shape[0])
+        features[start:stop] = _extract_features_chunk(momenta[start:stop])
+    return features
+
+
+def _extract_features_chunk(momenta: np.ndarray) -> np.ndarray:
+    """Build 48 features per jet for one chunk of momenta."""
     energy = momenta[:, :, 0]
     px = momenta[:, :, 1]
     py = momenta[:, :, 2]

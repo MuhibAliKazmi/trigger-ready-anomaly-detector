@@ -57,6 +57,36 @@ def load_raw_jets(path: str | Path) -> RawJets:
     return RawJets(momenta=momenta, labels=labels)
 
 
+def split_qcd_train_validation(
+    labels: np.ndarray,
+    validation_fraction: float = 0.1,
+    seed: int = 42,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Split QCD jet indices into training and held-out validation slices.
+
+    Top-jet indices are never returned. The split is deterministic for a seed.
+    """
+    labels = np.asarray(labels)
+    if labels.ndim != 1:
+        raise ValueError("labels must be a one-dimensional array")
+    if not 0.0 <= validation_fraction < 1.0:
+        raise ValueError("validation_fraction must be in [0, 1)")
+
+    qcd_indices = np.flatnonzero(labels == 0)
+    if qcd_indices.size < 2:
+        raise ValueError("Need at least two QCD jets to split.")
+
+    rng = np.random.default_rng(seed)
+    rng.shuffle(qcd_indices)
+    n_validation = int(round(qcd_indices.size * validation_fraction))
+    if n_validation == 0 or qcd_indices.size - n_validation == 0:
+        raise ValueError("Split leaves an empty subset.")
+
+    validation_indices = qcd_indices[:n_validation]
+    train_indices = qcd_indices[n_validation:]
+    return train_indices, validation_indices
+
+
 def split_qcd_indices(
     labels: np.ndarray,
     eval_fraction: float = 0.2,

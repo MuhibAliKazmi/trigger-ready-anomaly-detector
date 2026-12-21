@@ -8,6 +8,7 @@ from src.evaluate import (
     pca_reconstruction_scores,
     plot_roc_curve,
     plot_score_histogram,
+    summarize_seed_metrics,
     tpr_at_fpr,
 )
 
@@ -108,6 +109,28 @@ def test_pca_reconstruction_scores_rejects_wrong_inputs():
         pca_reconstruction_scores(np.zeros((0, 12), dtype=np.float32), eval_data, 8)
     with pytest.raises(ValueError, match="n_components"):
         pca_reconstruction_scores(train, eval_data, 13)
+
+
+def test_summarize_seed_metrics_returns_mean_and_population_std():
+    per_seed = [
+        {"seed": 0, "roc_auc": 0.80, "tpr_at_1pct_fpr": 0.02},
+        {"seed": 1, "roc_auc": 0.82, "tpr_at_1pct_fpr": 0.04},
+        {"seed": 2, "roc_auc": 0.84, "tpr_at_1pct_fpr": 0.03},
+    ]
+
+    summary = summarize_seed_metrics(per_seed)
+
+    assert summary["roc_auc_mean"] == pytest.approx(0.82)
+    assert summary["roc_auc_std"] == pytest.approx(np.std([0.80, 0.82, 0.84]))
+    assert summary["tpr_at_1pct_fpr_mean"] == pytest.approx(0.03)
+    assert summary["tpr_at_1pct_fpr_std"] == pytest.approx(
+        np.std([0.02, 0.04, 0.03])
+    )
+
+
+def test_summarize_seed_metrics_rejects_empty_results():
+    with pytest.raises(ValueError, match="at least one result"):
+        summarize_seed_metrics([])
 
 
 def test_plot_helpers_write_png_files(tmp_path):

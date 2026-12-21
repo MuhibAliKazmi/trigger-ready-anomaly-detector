@@ -21,7 +21,7 @@ import yaml
 from sklearn.decomposition import PCA
 from sklearn.metrics import roc_auc_score, roc_curve
 
-from src.data import load_raw_jets, split_qcd_indices
+from src.data import load_raw_jets, split_qcd_train_validation
 from src.features import N_CONSTITUENTS, Scaler, extract_features
 
 PCA_COMPONENTS = 8
@@ -101,6 +101,21 @@ def tpr_at_fpr(
     fpr, tpr, _ = roc_curve(labels, scores)
     index = int(np.searchsorted(fpr, target_fpr, side="right")) - 1
     return float(tpr[index])
+
+
+def summarize_seed_metrics(
+    per_seed: list[dict[str, float | int]],
+    metric_names: tuple[str, ...] = ("roc_auc", "tpr_at_1pct_fpr"),
+) -> dict[str, float]:
+    """Return mean and population standard deviation of each metric across seeds."""
+    if not per_seed:
+        raise ValueError("per_seed must contain at least one result")
+    summary: dict[str, float] = {}
+    for name in metric_names:
+        values = np.asarray([float(entry[name]) for entry in per_seed], dtype=np.float64)
+        summary[f"{name}_mean"] = float(values.mean())
+        summary[f"{name}_std"] = float(values.std(ddof=0))
+    return summary
 
 
 def compute_metrics(labels: np.ndarray, scores: np.ndarray) -> dict[str, float]:
@@ -265,34 +280,46 @@ def main(argv: list[str] | None = None) -> int:
     with args.config.open("r", encoding="utf-8") as handle:
         config = yaml.safe_load(handle)
 
-    seed = int(config["seed"])
-    raw = load_raw_jets(config["data"]["path"])
-    labels = raw.labels
-    features = extract_features(raw.momenta)
-    baseline_scores = constituent_count_scores(raw.momenta)
-    del raw
+    split_seed = int(config["seed"])
+    train_raw = load_raw_jets(config["data"]["train_path"])
+    train_labels = train_raw.labels
+    train_features = extract_features(train_raw.momenta)
+    del train_raw
 
-    train_indices, validation_indices, eval_qcd_indices = split_qcd_indices(
-        labels,
-        eval_fraction=float(config["data"]["eval_qcd_fraction"]),
+    train_indices, validation_indices = split_qcd_train_validation(
+        train_labels,
         validation_fraction=float(config["data"]["validation_fraction"]),
-        seed=seed,
+        seed=split_seed,
     )
+
+    eval_raw = load_raw_jets(config["data"]["eval_path"])
+    labels = eval_raw.labels
+    features = extract_features(eval_raw.momenta)
+    baseline_scores = constituent_count_scores(eval_raw.momenta)
+    del eval_raw
+
+    eval_qcd_indices = np.flatnonzero(labels == 0)
     top_indices = np.flatnonzero(labels == 1)
     eval_indices = np.concatenate((eval_qcd_indices, top_indices))
 
     artifacts = config["artifacts"]
     model_dir = Path(artifacts["model_dir"])
-    model_path = model_dir / artifacts["model_file"]
+    model_file_pattern = str(artifacts["model_file_pattern"])
+    if "{seed}" not in model_file_pattern:
+        raise ValueError("model_file_pattern must contain {seed}")
     scaler_path = model_dir / artifacts["scaler_file"]
     metrics_path = Path(artifacts["metrics_file"])
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
     roc_curve_path = Path(artifacts["roc_curve_file"])
     score_histogram_path = Path(artifacts["score_histogram_file"])
 
+    model_seeds = [int(value) for value in config["training"]["seeds"]]
+    if not model_seeds:
+        raise ValueError("training.seeds must contain at least one seed")
+
     scaler = load_scaler(scaler_path)
-    model = keras.models.load_model(model_path, compile=False)
-    train_features = scaler.transform(features[train_indices])
+    train_scaled = scaler.transform(train_features[train_indices])
+    del train_features
     evaluation_features = scaler.transform(features[eval_indices])
     evaluation_labels = labels[eval_indices]
     del features
@@ -300,19 +327,49 @@ def main(argv: list[str] | None = None) -> int:
         evaluation_labels, baseline_scores[eval_indices]
     )
     pca_scores = pca_reconstruction_scores(
-        train_features, evaluation_features, PCA_COMPONENTS
+        train_scaled, evaluation_features, PCA_COMPONENTS
     )
-    del train_features
+    del train_scaled
     pca_metrics = compute_metrics(evaluation_labels, pca_scores)
 
     evaluation = config["evaluation"]
     batch_size = int(evaluation["batch_size"])
-    scores = reconstruction_scores(model, evaluation_features, batch_size)
-    metrics = compute_metrics(evaluation_labels, scores)
-    plot_roc_curve(evaluation_labels, scores, roc_curve_path)
-    plot_score_histogram(evaluation_labels, scores, score_histogram_path)
+    per_seed: list[dict[str, float | int | str]] = []
+    first_model = None
+    first_scores = None
+    for model_seed in model_seeds:
+        model_path = model_dir / model_file_pattern.format(seed=model_seed)
+        model = keras.models.load_model(model_path, compile=False)
+        scores = reconstruction_scores(model, evaluation_features, batch_size)
+        metrics = compute_metrics(evaluation_labels, scores)
+        per_seed.append(
+            {
+                "seed": model_seed,
+                "model_file": str(model_path),
+                "model_size_bytes": int(model_path.stat().st_size),
+                **metrics,
+            }
+        )
+        if first_model is None:
+            first_model = model
+            first_scores = scores
+        print(
+            f"Seed {model_seed}: ROC AUC {metrics['roc_auc']:.6f}, "
+            f"TPR at 1% FPR {metrics['tpr_at_1pct_fpr']:.6f}"
+        )
+
+    seed_summary = summarize_seed_metrics(per_seed)
+    seed_summary_text = {
+        "seeds": model_seeds,
+        "aggregation": "mean and population standard deviation (ddof=0) across model seeds",
+        "score": "per-jet mean squared reconstruction error over 48 standardised features",
+        "per_seed": per_seed,
+        **seed_summary,
+    }
+    plot_roc_curve(evaluation_labels, first_scores, roc_curve_path)
+    plot_score_histogram(evaluation_labels, first_scores, score_histogram_path)
     timing = measure_inference_time(
-        model,
+        first_model,
         evaluation_features,
         batch_size,
         max_batches=int(evaluation["timing_batches"]),
@@ -320,7 +377,9 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     report = {
-        **metrics,
+        "autoencoder": seed_summary_text,
+        "train_data": str(config["data"]["train_path"]),
+        "eval_data": str(config["data"]["eval_path"]),
         "baseline_constituent_count": {
             "score": "number of non-zero constituent slots; higher means more anomalous",
             **baseline_metrics,
@@ -335,26 +394,32 @@ def main(argv: list[str] | None = None) -> int:
         "n_eval_qcd": int(eval_qcd_indices.size),
         "n_eval_top": int(top_indices.size),
         "n_eval_total": int(eval_indices.size),
-        "parameters": int(model.count_params()),
-        "model_file": str(model_path),
-        "model_size_bytes": int(model_path.stat().st_size),
-        "score": "per-jet mean squared reconstruction error over 48 standardised features",
+        "parameters": int(first_model.count_params()),
         "plots": {
             "roc_curve": str(roc_curve_path),
             "score_histogram": str(score_histogram_path),
+            "seed": model_seeds[0],
         },
         "inference": {
             "batch_size": batch_size,
             "hardware": cpu_description(),
+            "seed": model_seeds[0],
             **timing,
         },
-        "seed": seed,
+        "split_seed": split_seed,
     }
     with metrics_path.open("w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)
 
-    print(f"ROC AUC: {report['roc_auc']:.6f}")
-    print(f"TPR at 1% FPR: {report['tpr_at_1pct_fpr']:.6f}")
+    print(
+        f"Autoencoder ROC AUC: {seed_summary['roc_auc_mean']:.6f} "
+        f"+/- {seed_summary['roc_auc_std']:.6f}"
+    )
+    print(
+        f"Autoencoder TPR at 1% FPR: "
+        f"{seed_summary['tpr_at_1pct_fpr_mean']:.6f} "
+        f"+/- {seed_summary['tpr_at_1pct_fpr_std']:.6f}"
+    )
     print(f"Baseline count ROC AUC: {baseline_metrics['roc_auc']:.6f}")
     print(
         "Baseline count TPR at 1% FPR: "
@@ -368,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Evaluation QCD jets: {eval_qcd_indices.size}")
     print(f"Evaluation top jets: {top_indices.size}")
     print(f"Model parameters: {report['parameters']}")
-    print(f"Model file size: {report['model_size_bytes']} bytes")
+    print(f"Model file size (seed {model_seeds[0]}): {per_seed[0]['model_size_bytes']} bytes")
     print(
         f"CPU inference: {timing['ms_per_batch_mean']:.3f} ms per batch "
         f"(mean, batch size {batch_size}, {timing['timed_batches']} batches, "
