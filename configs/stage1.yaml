@@ -28,3 +28,10 @@ evaluation:
   batch_size: 1024
   timing_batches: 20
   timing_repeats: 5
+
+sweep:
+  bottleneck_sizes: [4, 8, 16]
+  hidden_sizes: [32, 16]
+  model_seed: 0
+  results_file: results/bottleneck_sweep.json
+  plot_file: results/bottleneck_sweep.png
