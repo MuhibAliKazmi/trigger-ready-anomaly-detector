@@ -38,7 +38,7 @@ is kept untouched for final evaluation.
 - `src/features.py` — 48-feature builder and QCD-only scaler.
 - `src/model.py` — dense autoencoder builder.
 - `src/train.py` — training and artifact saving.
-- `src/evaluate.py` — anomaly scores, ROC AUC, TPR at 1% FPR, and CPU timing.
+- `src/evaluate.py` — anomaly scores, PCA baseline, ROC AUC, TPR at 1% FPR, and CPU timing.
 - `tests/` — feature, data, model, and metric tests.
 - `scripts/smoke_test_hls4ml.py` — Stage 3 environment smoke test only.
 - `results/` — computed metrics, training summary, ROC curve, and score histogram.
@@ -122,12 +122,19 @@ a final test result, because neither `data/train.h5` nor `data/test.h5` was used
 | CPU inference, batch size 1024 | 4.120 ms per batch (median) |
 
 The trivial baseline uses the number of non-zero constituent slots as its score.
-A higher count means a more anomalous jet.
+A higher count means a more anomalous jet. The PCA baseline fits 8 principal
+components to the standardised QCD training features only, then scores each jet
+by its reconstruction MSE. A higher MSE means a more anomalous jet.
 
 | Baseline item | Measured value |
 | --- | --- |
 | Constituent-count ROC AUC | 0.703492 |
 | Constituent-count TPR at 1% FPR | 0.009648 (0.9648% of top jets) |
+| PCA (8 components) ROC AUC | 0.856862 |
+| PCA (8 components) TPR at 1% FPR | 0.023286 (2.3286% of top jets) |
+
+The PCA baseline has a slightly higher ROC AUC than the autoencoder but a lower
+TPR at 1% FPR (0.023286 vs 0.035018).
 
 Timing used 20 batches repeated 5 times after warm-up, on an Intel Core
 i7-8850H CPU at 2.60 GHz, 12 logical CPUs, CPU only. TPR at 1% FPR is the

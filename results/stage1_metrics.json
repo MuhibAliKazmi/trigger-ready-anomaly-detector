@@ -6,6 +6,12 @@
     "roc_auc": 0.7034918334782797,
     "tpr_at_1pct_fpr": 0.009647786319399295
   },
+  "baseline_pca": {
+    "n_components": 8,
+    "score": "per-jet mean squared reconstruction error over 48 standardised features; PCA fitted on QCD training features only",
+    "roc_auc": 0.8568616269447449,
+    "tpr_at_1pct_fpr": 0.023285706486945217
+  },
   "n_train_qcd": 145082,
   "n_validation_qcd": 16120,
   "n_eval_qcd": 40301,
@@ -22,8 +28,8 @@
   "inference": {
     "batch_size": 1024,
     "hardware": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz; 12 logical CPUs; CPU only",
-    "ms_per_batch_mean": 4.237773469994863,
-    "ms_per_batch_median": 4.120020999835106,
+    "ms_per_batch_mean": 5.204252179964897,
+    "ms_per_batch_median": 4.885178999757045,
     "timed_batches": 20,
     "repeats": 5
   },
