@@ -53,13 +53,12 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-Put the data files in `data/`. The development run uses `data/val.h5`. Do not use
-`data/test.h5` until final evaluation.
+Put the data files in `data/`. Training reads `data/train.h5` and evaluation
+reads `data/val.h5`. Do not use `data/test.h5` until final evaluation.
 
 ### Download and verify `train.h5`
 
-`data/train.h5` is not used for the current results. When you need it, download
-only `train.h5` from Zenodo and check its MD5 checksum:
+Download only `train.h5` from Zenodo and check its MD5 checksum:
 
 ```bash
 curl -L --fail -o data/train.h5 \
@@ -70,10 +69,12 @@ printf '%s  %s\n' 45663819f47c13724f67eb0fd80bfa5c data/train.h5 | md5sum -c -
 The expected output is `data/train.h5: OK`. The official size is 1,038,496,555
 bytes. The official checksum and size come from the Zenodo record metadata.
 
-Memory note: `data/val.h5` (403,000 rows) peaked at 1.29 GiB (1.38 GB) with
-`load_raw_jets`. `train.h5` has about 1.2 million rows, so the same loader should
-peak at about 3.8 GiB (4.1 GB), with a safe planning budget of 4–5 GB. This
-estimate covers loading only, not feature extraction or training.
+Memory note (ESTIMATE): `data/val.h5` (403,000 rows) peaked at 1.29 GiB (1.38 GB)
+with `load_raw_jets`. `train.h5` has 1,211,000 rows, so the same loader should
+peak at about 3.6 GiB (3.9 GB). `extract_features` processes rows in 100,000-row
+chunks, so feature extraction on `train.h5` should peak at about 4.2 GiB (4.5 GB).
+Training after that should peak at about 1–1.5 GiB. The overall pipeline peak is
+estimated at about 4.5–5 GB.
 
 Run the tests:
 
@@ -81,7 +82,8 @@ Run the tests:
 .venv/bin/python -m pytest -q
 ```
 
-Train on QCD jets from `data/val.h5`:
+Train on QCD jets from `data/train.h5`, with a held-out QCD slice for early
+stopping:
 
 ```bash
 .venv/bin/python -m src.train --config configs/stage1.yaml

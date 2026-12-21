@@ -3,7 +3,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from src.data import RawJets, load_raw_jets, split_qcd_indices
+from src.data import (
+    RawJets,
+    load_raw_jets,
+    split_qcd_indices,
+    split_qcd_train_validation,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 VAL_PATH = ROOT / "data" / "val.h5"
@@ -67,3 +72,32 @@ def test_split_qcd_indices_is_deterministic():
 
     for first_part, second_part in zip(first, second):
         assert np.array_equal(first_part, second_part)
+
+
+def test_split_qcd_train_validation_uses_qcd_only_and_is_disjoint():
+    labels = np.array([0] * 10 + [1] * 5)
+
+    train, validation = split_qcd_train_validation(
+        labels, validation_fraction=0.2, seed=7
+    )
+
+    combined = np.concatenate((train, validation))
+    assert np.all(labels[combined] == 0)
+    assert np.unique(combined).size == combined.size
+    assert set(combined.tolist()) == set(np.flatnonzero(labels == 0).tolist())
+    assert (train.size, validation.size) == (8, 2)
+
+
+def test_split_qcd_train_validation_is_deterministic():
+    labels = np.array([0] * 20 + [1] * 3)
+
+    first = split_qcd_train_validation(labels, seed=11)
+    second = split_qcd_train_validation(labels, seed=11)
+
+    for first_part, second_part in zip(first, second):
+        assert np.array_equal(first_part, second_part)
+
+
+def test_split_qcd_train_validation_rejects_empty_subset():
+    with pytest.raises(ValueError, match="empty subset"):
+        split_qcd_train_validation(np.array([0, 0]), validation_fraction=0.1, seed=1)

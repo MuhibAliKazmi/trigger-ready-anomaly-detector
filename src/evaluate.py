@@ -21,7 +21,7 @@ import yaml
 from sklearn.decomposition import PCA
 from sklearn.metrics import roc_auc_score, roc_curve
 
-from src.data import load_raw_jets, split_qcd_indices
+from src.data import load_raw_jets, split_qcd_train_validation
 from src.features import N_CONSTITUENTS, Scaler, extract_features
 
 PCA_COMPONENTS = 8
@@ -266,18 +266,24 @@ def main(argv: list[str] | None = None) -> int:
         config = yaml.safe_load(handle)
 
     seed = int(config["seed"])
-    raw = load_raw_jets(config["data"]["path"])
-    labels = raw.labels
-    features = extract_features(raw.momenta)
-    baseline_scores = constituent_count_scores(raw.momenta)
-    del raw
+    train_raw = load_raw_jets(config["data"]["train_path"])
+    train_labels = train_raw.labels
+    train_features = extract_features(train_raw.momenta)
+    del train_raw
 
-    train_indices, validation_indices, eval_qcd_indices = split_qcd_indices(
-        labels,
-        eval_fraction=float(config["data"]["eval_qcd_fraction"]),
+    train_indices, validation_indices = split_qcd_train_validation(
+        train_labels,
         validation_fraction=float(config["data"]["validation_fraction"]),
         seed=seed,
     )
+
+    eval_raw = load_raw_jets(config["data"]["eval_path"])
+    labels = eval_raw.labels
+    features = extract_features(eval_raw.momenta)
+    baseline_scores = constituent_count_scores(eval_raw.momenta)
+    del eval_raw
+
+    eval_qcd_indices = np.flatnonzero(labels == 0)
     top_indices = np.flatnonzero(labels == 1)
     eval_indices = np.concatenate((eval_qcd_indices, top_indices))
 
@@ -292,7 +298,8 @@ def main(argv: list[str] | None = None) -> int:
 
     scaler = load_scaler(scaler_path)
     model = keras.models.load_model(model_path, compile=False)
-    train_features = scaler.transform(features[train_indices])
+    train_scaled = scaler.transform(train_features[train_indices])
+    del train_features
     evaluation_features = scaler.transform(features[eval_indices])
     evaluation_labels = labels[eval_indices]
     del features
@@ -300,9 +307,9 @@ def main(argv: list[str] | None = None) -> int:
         evaluation_labels, baseline_scores[eval_indices]
     )
     pca_scores = pca_reconstruction_scores(
-        train_features, evaluation_features, PCA_COMPONENTS
+        train_scaled, evaluation_features, PCA_COMPONENTS
     )
-    del train_features
+    del train_scaled
     pca_metrics = compute_metrics(evaluation_labels, pca_scores)
 
     evaluation = config["evaluation"]
@@ -321,6 +328,8 @@ def main(argv: list[str] | None = None) -> int:
 
     report = {
         **metrics,
+        "train_data": str(config["data"]["train_path"]),
+        "eval_data": str(config["data"]["eval_path"]),
         "baseline_constituent_count": {
             "score": "number of non-zero constituent slots; higher means more anomalous",
             **baseline_metrics,

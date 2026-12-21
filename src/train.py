@@ -13,7 +13,7 @@ import keras
 import numpy as np
 import yaml
 
-from src.data import load_raw_jets, split_qcd_indices
+from src.data import load_raw_jets, split_qcd_train_validation
 from src.features import extract_features, fit_scaler
 from src.model import build_autoencoder
 
@@ -31,14 +31,13 @@ def main(argv: list[str] | None = None) -> int:
     seed = int(config["seed"])
     keras.utils.set_random_seed(seed)
 
-    raw = load_raw_jets(config["data"]["path"])
+    raw = load_raw_jets(config["data"]["train_path"])
     labels = raw.labels
     features = extract_features(raw.momenta)
     del raw
 
-    train_indices, validation_indices, _ = split_qcd_indices(
+    train_indices, validation_indices = split_qcd_train_validation(
         labels,
-        eval_fraction=float(config["data"]["eval_qcd_fraction"]),
         validation_fraction=float(config["data"]["validation_fraction"]),
         seed=seed,
     )
@@ -90,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     best_epoch = int(np.argmin(history_values["val_loss"])) + 1
     summary = {
         "seed": seed,
+        "train_data": str(config["data"]["train_path"]),
         "n_train_qcd": int(train_indices.size),
         "n_validation_qcd": int(validation_indices.size),
         "parameters": int(model.count_params()),

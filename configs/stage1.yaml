@@ -1,8 +1,8 @@
 seed: 42
 
 data:
-  path: data/val.h5
-  eval_qcd_fraction: 0.2
+  train_path: data/train.h5
+  eval_path: data/val.h5
   validation_fraction: 0.1
 
 model:

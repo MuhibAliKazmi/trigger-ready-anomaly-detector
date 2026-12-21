@@ -73,6 +73,21 @@ def test_extract_features_rejects_wrong_shape():
         extract_features(np.zeros((2, 199, 4), dtype=np.float32))
 
 
+def test_extract_features_chunking_gives_same_result():
+    rng = np.random.default_rng(3)
+    momenta = rng.normal(size=(7, 200, 4)).astype(np.float32)
+
+    full = extract_features(momenta, chunk_size=100)
+    chunked = extract_features(momenta, chunk_size=2)
+
+    assert np.array_equal(full, chunked)
+
+
+def test_extract_features_rejects_non_positive_chunk_size():
+    with pytest.raises(ValueError, match="chunk_size"):
+        extract_features(np.zeros((1, 200, 4), dtype=np.float32), chunk_size=0)
+
+
 def test_scaler_uses_qcd_rows_only():
     rng = np.random.default_rng(0)
     features = rng.normal(size=(8, N_FEATURES)).astype(np.float32)
