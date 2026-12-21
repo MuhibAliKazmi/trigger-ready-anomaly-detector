@@ -18,10 +18,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import yaml
+from sklearn.decomposition import PCA
 from sklearn.metrics import roc_auc_score, roc_curve
 
 from src.data import load_raw_jets, split_qcd_indices
-from src.features import Scaler, extract_features
+from src.features import N_CONSTITUENTS, Scaler, extract_features
+
+PCA_COMPONENTS = 8
 
 
 def anomaly_scores(original: np.ndarray, reconstructed: np.ndarray) -> np.ndarray:
@@ -33,6 +36,40 @@ def anomaly_scores(original: np.ndarray, reconstructed: np.ndarray) -> np.ndarra
     if original.ndim != 2:
         raise ValueError("original and reconstructed arrays must be two-dimensional")
     return np.mean(np.square(reconstructed - original), axis=1, dtype=np.float64)
+
+
+def constituent_count_scores(momenta: np.ndarray) -> np.ndarray:
+    """Return the number of non-zero constituent slots for each jet."""
+    momenta = np.asarray(momenta)
+    if momenta.ndim != 3 or momenta.shape[1:] != (N_CONSTITUENTS, 4):
+        raise ValueError(
+            f"momenta must have shape (n_jets, {N_CONSTITUENTS}, 4), "
+            f"got {momenta.shape}"
+        )
+    return np.any(momenta != 0, axis=2).sum(axis=1).astype(np.float64)
+
+
+def pca_reconstruction_scores(
+    train_features: np.ndarray,
+    eval_features: np.ndarray,
+    n_components: int = PCA_COMPONENTS,
+) -> np.ndarray:
+    """Fit PCA on training features and return reconstruction MSE per eval jet."""
+    train_features = np.asarray(train_features, dtype=np.float32)
+    eval_features = np.asarray(eval_features, dtype=np.float32)
+    if train_features.ndim != 2 or eval_features.ndim != 2:
+        raise ValueError("feature arrays must be two-dimensional")
+    if train_features.shape[1] != eval_features.shape[1]:
+        raise ValueError("train and eval features must have the same width")
+    if train_features.shape[0] == 0 or eval_features.shape[0] == 0:
+        raise ValueError("train and eval features must be non-empty")
+    if not 0 < n_components <= train_features.shape[1]:
+        raise ValueError("n_components must be between 1 and the feature count")
+
+    pca = PCA(n_components=n_components)
+    pca.fit(train_features)
+    reconstructed = pca.inverse_transform(pca.transform(eval_features))
+    return anomaly_scores(eval_features, reconstructed)
 
 
 def reconstruction_scores(
@@ -232,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     raw = load_raw_jets(config["data"]["path"])
     labels = raw.labels
     features = extract_features(raw.momenta)
+    baseline_scores = constituent_count_scores(raw.momenta)
     del raw
 
     train_indices, validation_indices, eval_qcd_indices = split_qcd_indices(
@@ -254,9 +292,18 @@ def main(argv: list[str] | None = None) -> int:
 
     scaler = load_scaler(scaler_path)
     model = keras.models.load_model(model_path, compile=False)
+    train_features = scaler.transform(features[train_indices])
     evaluation_features = scaler.transform(features[eval_indices])
     evaluation_labels = labels[eval_indices]
     del features
+    baseline_metrics = compute_metrics(
+        evaluation_labels, baseline_scores[eval_indices]
+    )
+    pca_scores = pca_reconstruction_scores(
+        train_features, evaluation_features, PCA_COMPONENTS
+    )
+    del train_features
+    pca_metrics = compute_metrics(evaluation_labels, pca_scores)
 
     evaluation = config["evaluation"]
     batch_size = int(evaluation["batch_size"])
@@ -274,6 +321,15 @@ def main(argv: list[str] | None = None) -> int:
 
     report = {
         **metrics,
+        "baseline_constituent_count": {
+            "score": "number of non-zero constituent slots; higher means more anomalous",
+            **baseline_metrics,
+        },
+        "baseline_pca": {
+            "n_components": PCA_COMPONENTS,
+            "score": "per-jet mean squared reconstruction error over 48 standardised features; PCA fitted on QCD training features only",
+            **pca_metrics,
+        },
         "n_train_qcd": int(train_indices.size),
         "n_validation_qcd": int(validation_indices.size),
         "n_eval_qcd": int(eval_qcd_indices.size),
@@ -299,6 +355,16 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"ROC AUC: {report['roc_auc']:.6f}")
     print(f"TPR at 1% FPR: {report['tpr_at_1pct_fpr']:.6f}")
+    print(f"Baseline count ROC AUC: {baseline_metrics['roc_auc']:.6f}")
+    print(
+        "Baseline count TPR at 1% FPR: "
+        f"{baseline_metrics['tpr_at_1pct_fpr']:.6f}"
+    )
+    print(f"Baseline PCA ROC AUC: {pca_metrics['roc_auc']:.6f}")
+    print(
+        "Baseline PCA TPR at 1% FPR: "
+        f"{pca_metrics['tpr_at_1pct_fpr']:.6f}"
+    )
     print(f"Evaluation QCD jets: {eval_qcd_indices.size}")
     print(f"Evaluation top jets: {top_indices.size}")
     print(f"Model parameters: {report['parameters']}")

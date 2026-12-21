@@ -4,6 +4,8 @@ import pytest
 from src.evaluate import (
     anomaly_scores,
     compute_metrics,
+    constituent_count_scores,
+    pca_reconstruction_scores,
     plot_roc_curve,
     plot_score_histogram,
     tpr_at_fpr,
@@ -46,6 +48,66 @@ def test_compute_metrics_returns_auc_and_tpr_at_one_percent():
     metrics = compute_metrics(labels, scores)
 
     assert metrics == {"roc_auc": 1.0, "tpr_at_1pct_fpr": 1.0}
+
+
+def test_constituent_count_scores_counts_nonzero_slots():
+    momenta = np.zeros((2, 200, 4), dtype=np.float32)
+    momenta[0, 0] = [1.0, 0.0, 0.0, 0.0]
+    momenta[0, 1] = [0.0, 0.0, 0.0, 2.0]
+    momenta[1, 5] = [3.0, 4.0, 0.0, 0.0]
+
+    scores = constituent_count_scores(momenta)
+
+    assert scores.tolist() == [2.0, 1.0]
+
+
+def test_constituent_count_scores_rejects_wrong_shape():
+    with pytest.raises(ValueError, match="momenta must have shape"):
+        constituent_count_scores(np.zeros((2, 199, 4), dtype=np.float32))
+
+
+def test_pca_reconstruction_scores_are_zero_in_fitted_subspace():
+    rng = np.random.default_rng(0)
+    basis = np.linalg.qr(rng.normal(size=(12, 8)))[0]
+    train = (rng.normal(size=(20, 8)) @ basis.T).astype(np.float32)
+    inside = (rng.normal(size=(4, 8)) @ basis.T).astype(np.float32)
+    outside = inside.copy()
+    outside[:, 0:4] += 10.0 * np.array([1.0, 0.0, 0.0, 0.0])
+
+    scores = pca_reconstruction_scores(train, inside, 8)
+    assert scores == pytest.approx(np.zeros(4), abs=1e-5)
+
+    outside_scores = pca_reconstruction_scores(train, outside, 8)
+    assert (outside_scores > 1.0).sum() >= 1
+
+
+def test_pca_reconstruction_scores_fit_on_train_only():
+    rng = np.random.default_rng(1)
+    basis = np.linalg.qr(rng.normal(size=(12, 8)))[0]
+    train = (rng.normal(size=(30, 8)) @ basis.T).astype(np.float32)
+    eval_in = (rng.normal(size=(5, 8)) @ basis.T).astype(np.float32)
+    eval_out = eval_in.copy()
+    eval_out[:, 0:4] += 5.0 * np.array([0.0, 1.0, 0.0, 0.0])
+
+    in_scores = pca_reconstruction_scores(train, eval_in, 8)
+    out_scores = pca_reconstruction_scores(train, eval_out, 8)
+
+    assert in_scores == pytest.approx(np.zeros(5), abs=1e-5)
+    assert np.all(out_scores > 0.0)
+
+
+def test_pca_reconstruction_scores_rejects_wrong_inputs():
+    train = np.zeros((4, 12), dtype=np.float32)
+    eval_data = np.zeros((2, 12), dtype=np.float32)
+
+    with pytest.raises(ValueError, match="two-dimensional"):
+        pca_reconstruction_scores(train.ravel(), eval_data, 8)
+    with pytest.raises(ValueError, match="same width"):
+        pca_reconstruction_scores(train, np.zeros((2, 11), dtype=np.float32), 8)
+    with pytest.raises(ValueError, match="non-empty"):
+        pca_reconstruction_scores(np.zeros((0, 12), dtype=np.float32), eval_data, 8)
+    with pytest.raises(ValueError, match="n_components"):
+        pca_reconstruction_scores(train, eval_data, 13)
 
 
 def test_plot_helpers_write_png_files(tmp_path):
