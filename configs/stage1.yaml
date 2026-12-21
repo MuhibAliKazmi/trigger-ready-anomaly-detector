@@ -9,10 +9,10 @@ model:
   layer_sizes: [48, 32, 16, 8, 16, 32, 48]
 
 training:
-  epochs: 30
+  epochs: 200
   batch_size: 256
   learning_rate: 0.001
-  patience: 5
+  patience: 10
 
 artifacts:
   model_dir: models
@@ -20,6 +20,8 @@ artifacts:
   scaler_file: stage1_scaler.npz
   metrics_file: results/stage1_metrics.json
   training_file: results/stage1_training.json
+  roc_curve_file: results/roc_curve.png
+  score_histogram_file: results/score_histogram.png
 
 evaluation:
   batch_size: 1024
