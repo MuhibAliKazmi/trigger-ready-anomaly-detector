@@ -37,8 +37,8 @@ is kept untouched for final evaluation.
 - `src/data.py` — raw HDF5 loader and deterministic QCD train/validation split.
 - `src/features.py` — 48-feature builder and QCD-only scaler.
 - `src/model.py` — dense autoencoder builder.
-- `src/train.py` — training and artifact saving.
-- `src/evaluate.py` — anomaly scores, PCA baseline, ROC AUC, TPR at 1% FPR, and CPU timing.
+- `src/train.py` — seed-loop training and artifact saving.
+- `src/evaluate.py` — seed-loop anomaly scores, PCA baseline, ROC AUC, TPR at 1% FPR, and CPU timing.
 - `tests/` — feature, data, model, and metric tests.
 - `scripts/smoke_test_hls4ml.py` — Stage 3 environment smoke test only.
 - `results/` — computed metrics, training summary, ROC curve, and score histogram.
@@ -83,13 +83,13 @@ Run the tests:
 ```
 
 Train on QCD jets from `data/train.h5`, with a held-out QCD slice for early
-stopping:
+stopping. The config trains one autoencoder per seed in `training.seeds`:
 
 ```bash
 .venv/bin/python -m src.train --config configs/stage1.yaml
 ```
 
-Evaluate the saved model and write `results/stage1_metrics.json`:
+Evaluate the saved models and write `results/stage1_metrics.json`:
 
 ```bash
 .venv/bin/python -m src.evaluate --config configs/stage1.yaml
@@ -107,6 +107,15 @@ These are the computed Stage 1 results: trained on `train.h5`, evaluated on
 held out from `train.h5`. This is not a final test result, because
 `data/test.h5` was not used.
 
+Exact setup for the seed loop: the split seed is 42. It makes the QCD
+train/validation split, fits the scaler, and fits the PCA baseline once. The
+autoencoder trains with model seeds 0, 1, and 2. Each seed uses the same data,
+architecture, and training settings. The seed sets the weight initialisation and
+the shuffle order. Early stopping restores the best validation weights. Mean and
+standard deviation are over the 3 model seeds. The standard deviation is the
+population value (`ddof=0`). The ROC curve, score histogram, and CPU timing use
+the seed 0 model.
+
 | Item | Measured value |
 | --- | --- |
 | Training data | `train.h5` QCD jets |
@@ -115,32 +124,46 @@ held out from `train.h5`. This is not a final test result, because
 | Held-out QCD validation jets | 60,552 |
 | Evaluation QCD jets | 201,503 |
 | Evaluation top jets | 201,497 |
-| Seed | 42 |
-| Epochs run | 113 (configured 200) |
-| Best epoch | 103 |
-| Best training MSE | 0.447882 |
-| Best validation MSE | 0.448960 |
-| ROC AUC | 0.843215 |
-| TPR at 1% FPR | 0.028258 (2.8258% of top jets) |
+| Split seed | 42 |
+| Autoencoder model seeds | 0, 1, 2 |
+| Epochs configured | 200 |
 | Model parameters | 4,504 |
 | Saved model file size | 94,801 bytes |
-| CPU inference, batch size 1024 | 4.213 ms per batch (mean) |
-| CPU inference, batch size 1024 | 4.065 ms per batch (median) |
+| CPU inference (seed 0), batch size 1024 | 5.807 ms per batch (mean) |
+| CPU inference (seed 0), batch size 1024 | 5.605 ms per batch (median) |
+
+Training results per model seed:
+
+| Seed | Epochs run | Best epoch | Best training MSE | Best validation MSE |
+| --- | --- | --- | --- | --- |
+| 0 | 124 | 114 | 0.448191 | 0.450073 |
+| 1 | 119 | 109 | 0.447513 | 0.448701 |
+| 2 | 123 | 113 | 0.441611 | 0.442907 |
+
+Autoencoder anomaly-detection results per model seed:
+
+| Seed | ROC AUC | TPR at 1% FPR |
+| --- | --- | --- |
+| 0 | 0.848399 | 0.029018 (2.9018% of top jets) |
+| 1 | 0.851301 | 0.030244 (3.0244% of top jets) |
+| 2 | 0.856004 | 0.035167 (3.5167% of top jets) |
+| Mean ± std (ddof=0) | 0.851901 ± 0.003134 | 0.031476 ± 0.002657 |
 
 The trivial baseline uses the number of non-zero constituent slots as its score.
-A higher count means a more anomalous jet. The PCA baseline fits 8 principal
-components to the standardised QCD training features only, then scores each jet
-by its reconstruction MSE. A higher MSE means a more anomalous jet.
+A higher count means a more anomalous jet. The PCA baseline is fitted once on
+the standardised QCD training features only (split seed 42, 8 components), then
+scores each jet by its reconstruction MSE. A higher MSE means a more anomalous
+jet. PCA is deterministic, so it has no seed loop.
 
 | Baseline item | Measured value |
 | --- | --- |
 | Constituent-count ROC AUC | 0.703783 |
 | Constituent-count TPR at 1% FPR | 0.008452 (0.8452% of top jets) |
-| PCA (8 components) ROC AUC | 0.858519 |
-| PCA (8 components) TPR at 1% FPR | 0.022105 (2.2105% of top jets) |
+| PCA (8 components, fitted once) ROC AUC | 0.858519 |
+| PCA (8 components, fitted once) TPR at 1% FPR | 0.022105 (2.2105% of top jets) |
 
-The PCA baseline has a higher ROC AUC than the autoencoder (0.858519 vs
-0.843215) but a lower TPR at 1% FPR (0.022105 vs 0.028258). A simple linear
+The PCA baseline has a higher ROC AUC than the autoencoder mean (0.858519 vs
+0.851901) but a lower TPR at 1% FPR (0.022105 vs 0.031476). A simple linear
 baseline is close to the autoencoder on ROC AUC.
 
 Timing used 20 batches repeated 5 times after warm-up, on an Intel Core

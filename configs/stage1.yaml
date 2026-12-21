@@ -9,6 +9,7 @@ model:
   layer_sizes: [48, 32, 16, 8, 16, 32, 48]
 
 training:
+  seeds: [0, 1, 2]
   epochs: 200
   batch_size: 256
   learning_rate: 0.001
@@ -16,7 +17,7 @@ training:
 
 artifacts:
   model_dir: models
-  model_file: stage1_autoencoder.keras
+  model_file_pattern: stage1_autoencoder_seed{seed}.keras
   scaler_file: stage1_scaler.npz
   metrics_file: results/stage1_metrics.json
   training_file: results/stage1_training.json
