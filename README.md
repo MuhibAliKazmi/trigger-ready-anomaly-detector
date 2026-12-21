@@ -39,7 +39,8 @@ is kept untouched for final evaluation.
 - `src/model.py` — dense autoencoder builder.
 - `src/train.py` — seed-loop training and artifact saving.
 - `src/evaluate.py` — seed-loop anomaly scores, PCA baseline, ROC AUC, TPR at 1% FPR, and CPU timing.
-- `tests/` — feature, data, model, and metric tests.
+- `src/sweep.py` — bottleneck sweep (4, 8, 16) for the autoencoder and PCA, with an AUC plot.
+- `tests/` — feature, data, model, metric, and sweep tests.
 - `scripts/smoke_test_hls4ml.py` — Stage 3 environment smoke test only.
 - `results/` — computed metrics, training summary, ROC curve, and score histogram.
 - `docs/learning-log.md` — your own notes after each step.
@@ -93,6 +94,13 @@ Evaluate the saved models and write `results/stage1_metrics.json`:
 
 ```bash
 .venv/bin/python -m src.evaluate --config configs/stage1.yaml
+```
+
+Run the bottleneck sweep and write `results/bottleneck_sweep.json` and
+`results/bottleneck_sweep.png`:
+
+```bash
+.venv/bin/python -m src.sweep --config configs/stage1.yaml
 ```
 
 The training script writes the model and scaler to `models/`, which is ignored by
@@ -162,9 +170,32 @@ jet. PCA is deterministic, so it has no seed loop.
 | PCA (8 components, fitted once) ROC AUC | 0.858519 |
 | PCA (8 components, fitted once) TPR at 1% FPR | 0.022105 (2.2105% of top jets) |
 
-The PCA baseline has a higher ROC AUC than the autoencoder mean (0.858519 vs
-0.851901) but a lower TPR at 1% FPR (0.022105 vs 0.031476). A simple linear
-baseline is close to the autoencoder on ROC AUC.
+Plain findings:
+
+- A simple linear PCA baseline matches the autoencoder. The PCA ROC AUC is
+  0.858519. The autoencoder mean is 0.851901 ± 0.003134 over 3 seeds. The PCA
+  ROC AUC is slightly higher than the autoencoder mean, and the gap is small.
+- Both methods are modest at 1% FPR. At 1% FPR, the autoencoder flags
+  3.15% ± 0.27% of top jets, and PCA flags 2.21% of top jets. Most top jets are
+  missed at this false-positive rate.
+- An earlier result (ROC AUC 0.855039, TPR at 1% FPR 0.035018) used a smaller
+  held-out evaluation set. That run trained on a QCD subset of `val.h5` and
+  evaluated on a held-out slice of the same file. It is not directly comparable
+  to the results above.
+
+### Bottleneck sweep
+
+Exact setup: bottleneck sizes 4, 8, and 16. For each size, the autoencoder has
+layer sizes `48-32-16-<bottleneck>-16-32-48`. It trains with model seed 0 and
+the split seed 42. The PCA baseline fits once per size on the same QCD training
+features. Both are evaluated on `val.h5`. The table comes from
+`results/bottleneck_sweep.json` and the plot is `results/bottleneck_sweep.png`.
+
+| Bottleneck | AE layer sizes | AE parameters | AE epochs run | AE best epoch | AE ROC AUC | AE TPR at 1% FPR | PCA ROC AUC | PCA TPR at 1% FPR |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 48-32-16-4-16-32-48 | 4,372 | 163 | 153 | 0.870026 | 0.053862 | 0.872608 | 0.019832 |
+| 8 | 48-32-16-8-16-32-48 | 4,504 | 124 | 114 | 0.848399 | 0.029018 | 0.858519 | 0.022105 |
+| 16 | 48-32-16-16-16-32-48 | 4,768 | 60 | 50 | 0.825454 | 0.027023 | 0.772543 | 0.014988 |
 
 Timing used 20 batches repeated 5 times after warm-up, on an Intel Core
 i7-8850H CPU at 2.60 GHz, 12 logical CPUs, CPU only. TPR at 1% FPR is the

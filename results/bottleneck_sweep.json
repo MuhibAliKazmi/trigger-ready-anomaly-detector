@@ -1,0 +1,94 @@
+{
+  "train_data": "data/train.h5",
+  "eval_data": "data/val.h5",
+  "split_seed": 42,
+  "model_seed": 0,
+  "bottleneck_sizes": [
+    4,
+    8,
+    16
+  ],
+  "aggregation": "one autoencoder per bottleneck size with model seed 0; PCA fitted once per size on QCD training features",
+  "n_train_qcd": 544971,
+  "n_validation_qcd": 60552,
+  "n_eval_qcd": 201503,
+  "n_eval_top": 201497,
+  "rows": [
+    {
+      "bottleneck": 4,
+      "layer_sizes": [
+        48,
+        32,
+        16,
+        4,
+        16,
+        32,
+        48
+      ],
+      "parameters": 4372,
+      "epochs_run": 163,
+      "best_epoch": 153,
+      "best_validation_loss": 0.5362709760665894,
+      "autoencoder": {
+        "roc_auc": 0.8700263716624137,
+        "tpr_at_1pct_fpr": 0.053861844096934446
+      },
+      "pca": {
+        "n_components": 4,
+        "roc_auc": 0.8726076706796659,
+        "tpr_at_1pct_fpr": 0.01983156076765411
+      }
+    },
+    {
+      "bottleneck": 8,
+      "layer_sizes": [
+        48,
+        32,
+        16,
+        8,
+        16,
+        32,
+        48
+      ],
+      "parameters": 4504,
+      "epochs_run": 124,
+      "best_epoch": 114,
+      "best_validation_loss": 0.4500725269317627,
+      "autoencoder": {
+        "roc_auc": 0.8483988791418108,
+        "tpr_at_1pct_fpr": 0.029017801753872266
+      },
+      "pca": {
+        "n_components": 8,
+        "roc_auc": 0.8585188017345508,
+        "tpr_at_1pct_fpr": 0.022104547462245095
+      }
+    },
+    {
+      "bottleneck": 16,
+      "layer_sizes": [
+        48,
+        32,
+        16,
+        16,
+        16,
+        32,
+        48
+      ],
+      "parameters": 4768,
+      "epochs_run": 60,
+      "best_epoch": 50,
+      "best_validation_loss": 0.37399807572364807,
+      "autoencoder": {
+        "roc_auc": 0.8254537746166551,
+        "tpr_at_1pct_fpr": 0.027022734829798955
+      },
+      "pca": {
+        "n_components": 16,
+        "roc_auc": 0.7725433552808747,
+        "tpr_at_1pct_fpr": 0.014987816195774627
+      }
+    }
+  ],
+  "plot": "results/bottleneck_sweep.png"
+}
