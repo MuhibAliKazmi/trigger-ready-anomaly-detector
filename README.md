@@ -34,7 +34,7 @@ is kept untouched for final evaluation.
 ## Repository layout
 
 - `configs/stage1.yaml` — Stage 1 settings (seed, split, model, training, evaluation).
-- `src/data.py` — raw HDF5 loader and deterministic QCD split.
+- `src/data.py` — raw HDF5 loader and deterministic QCD train/validation split.
 - `src/features.py` — 48-feature builder and QCD-only scaler.
 - `src/model.py` — dense autoencoder builder.
 - `src/train.py` — training and artifact saving.
@@ -101,27 +101,31 @@ Stage 1.
 
 ## Results
 
-These are the computed Stage 1 development results from `data/val.h5`. They come
-from `results/stage1_training.json` and `results/stage1_metrics.json`. This is not
-a final test result, because neither `data/train.h5` nor `data/test.h5` was used.
+These are the computed Stage 1 results: trained on `train.h5`, evaluated on
+`val.h5`. They come from `results/stage1_training.json` and
+`results/stage1_metrics.json`. The QCD validation slice for early stopping is
+held out from `train.h5`. This is not a final test result, because
+`data/test.h5` was not used.
 
 | Item | Measured value |
 | --- | --- |
-| QCD training jets | 145,082 |
-| QCD validation jets | 16,120 |
-| Held-out QCD evaluation jets | 40,301 |
-| Top evaluation jets | 201,497 |
+| Training data | `train.h5` QCD jets |
+| Evaluation data | `val.h5` QCD and top jets |
+| QCD training jets | 544,971 |
+| Held-out QCD validation jets | 60,552 |
+| Evaluation QCD jets | 201,503 |
+| Evaluation top jets | 201,497 |
 | Seed | 42 |
-| Epochs run | 200 (configured 200) |
-| Best epoch | 199 |
-| Best training MSE | 0.458971 |
-| Best validation MSE | 0.466646 |
-| ROC AUC | 0.855039 |
-| TPR at 1% FPR | 0.035018 (3.5018% of top jets) |
+| Epochs run | 113 (configured 200) |
+| Best epoch | 103 |
+| Best training MSE | 0.447882 |
+| Best validation MSE | 0.448960 |
+| ROC AUC | 0.843215 |
+| TPR at 1% FPR | 0.028258 (2.8258% of top jets) |
 | Model parameters | 4,504 |
 | Saved model file size | 94,801 bytes |
-| CPU inference, batch size 1024 | 4.238 ms per batch (mean) |
-| CPU inference, batch size 1024 | 4.120 ms per batch (median) |
+| CPU inference, batch size 1024 | 4.213 ms per batch (mean) |
+| CPU inference, batch size 1024 | 4.065 ms per batch (median) |
 
 The trivial baseline uses the number of non-zero constituent slots as its score.
 A higher count means a more anomalous jet. The PCA baseline fits 8 principal
@@ -130,13 +134,14 @@ by its reconstruction MSE. A higher MSE means a more anomalous jet.
 
 | Baseline item | Measured value |
 | --- | --- |
-| Constituent-count ROC AUC | 0.703492 |
-| Constituent-count TPR at 1% FPR | 0.009648 (0.9648% of top jets) |
-| PCA (8 components) ROC AUC | 0.856862 |
-| PCA (8 components) TPR at 1% FPR | 0.023286 (2.3286% of top jets) |
+| Constituent-count ROC AUC | 0.703783 |
+| Constituent-count TPR at 1% FPR | 0.008452 (0.8452% of top jets) |
+| PCA (8 components) ROC AUC | 0.858519 |
+| PCA (8 components) TPR at 1% FPR | 0.022105 (2.2105% of top jets) |
 
-The PCA baseline has a slightly higher ROC AUC than the autoencoder but a lower
-TPR at 1% FPR (0.023286 vs 0.035018).
+The PCA baseline has a higher ROC AUC than the autoencoder (0.858519 vs
+0.843215) but a lower TPR at 1% FPR (0.022105 vs 0.028258). A simple linear
+baseline is close to the autoencoder on ROC AUC.
 
 Timing used 20 batches repeated 5 times after warm-up, on an Intel Core
 i7-8850H CPU at 2.60 GHz, 12 logical CPUs, CPU only. TPR at 1% FPR is the
@@ -174,8 +179,8 @@ Reference tutorials and documentation:
 - The dataset has a **50/50 class balance** between QCD and top jets. Real LHC
   collisions have far fewer top jets than QCD jets, so these results do not
   predict real trigger rates.
-- All results use **`val.h5` only**. No results use `train.h5` or `test.h5` yet,
-  so these are development results, not final test results.
+- Results are **trained on `train.h5` and evaluated on `val.h5`**. No results
+  use `test.h5` yet, so these are development results, not final test results.
 - This project is **not affiliated with CERN**.
 - Stage 1 is not quantized and is not an FPGA implementation. Stage 3 work comes
   later.
