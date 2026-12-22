@@ -173,3 +173,34 @@ bottleneck gives the best AUC in the sweep; most top jets are still missed at
 - `tests/test_evaluate.py`
 - `tests/test_sweep.py`
 - Run: `.venv/bin/python -m pytest -q` → 41 passed.
+
+## Limitations
+- The dataset is simulated Monte Carlo data, not real detector data. It does
+  not include pile-up or multiple interactions.
+- Top jets are an anomaly proxy, not a true new-physics anomaly.
+- The dataset has a 50/50 class balance between QCD and top jets. Real LHC
+  collisions have far fewer top jets than QCD jets, so these results do not
+  predict real trigger rates.
+- Results are trained on `train.h5` and evaluated on `val.h5`. No results use
+  `test.h5` yet, so these are development results, not final test results.
+- This project is not affiliated with CERN.
+- Stage 1 is not quantized and is not an FPGA implementation. Stage 3 work
+  comes later.
+
+## Files
+- `configs/stage1.yaml` — Stage 1 settings (seed, split, model, training,
+  evaluation).
+- `src/data.py` — raw HDF5 loader and deterministic QCD train/validation
+  split.
+- `src/features.py` — 48-feature builder and QCD-only scaler.
+- `src/model.py` — dense autoencoder builder.
+- `src/train.py` — seed-loop training and artifact saving.
+- `src/evaluate.py` — seed-loop anomaly scores, PCA baseline, ROC AUC, TPR
+  at 1% FPR, and CPU timing.
+- `src/sweep.py` — bottleneck sweep (4, 8, 16) for the autoencoder and PCA,
+  with an AUC plot.
+- `tests/` — feature, data, model, metric, and sweep tests.
+- `scripts/smoke_test_hls4ml.py` — Stage 3 environment smoke test only.
+- `results/` — computed metrics, training summary, ROC curve, and score
+  histogram.
+- `docs/learning-log.md` — notes after each step.
