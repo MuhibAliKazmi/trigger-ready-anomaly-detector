@@ -136,3 +136,40 @@ PCA note: PCA is deterministic, so it has no seed loop. It is fitted once on
 the standardised QCD training features only (split seed 42, 8 components),
 then scores each jet by its reconstruction MSE. A higher MSE means a more
 anomalous jet.
+
+## Bottleneck sweep
+Exact setup: bottleneck sizes 4, 8, and 16. For each size, the autoencoder
+has layer sizes `48-32-16-<bottleneck>-16-32-48`. It trains with model seed 0
+and split seed 42. The PCA baseline fits once per size on the same QCD
+training features. Both are evaluated on `val.h5`. The table comes from
+`results/bottleneck_sweep.json` and the plot is
+`results/bottleneck_sweep.png`.
+
+| Bottleneck | AE layer sizes | AE parameters | AE epochs run | AE best epoch | AE ROC AUC | AE TPR at 1% FPR | PCA ROC AUC | PCA TPR at 1% FPR |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 48-32-16-4-16-32-48 | 4,372 | 163 | 153 | 0.870026 | 0.053862 | 0.872608 | 0.019832 |
+| 8 | 48-32-16-8-16-32-48 | 4,504 | 124 | 114 | 0.848399 | 0.029018 | 0.858519 | 0.022105 |
+| 16 | 48-32-16-16-16-32-48 | 4,768 | 60 | 50 | 0.825454 | 0.027023 | 0.772543 | 0.014988 |
+
+Bottleneck 4 note: the smallest bottleneck (4) gives the best ROC AUC for
+both the autoencoder and PCA, but it trains longest (163 epochs) and has the
+highest reconstruction loss. A smaller bottleneck compresses more and can
+improve anomaly separation, at the cost of harder training.
+
+Plot/CPU note: timing used 20 batches repeated 5 times after warm-up, on an
+Intel Core i7-8850H CPU at 2.60 GHz, 12 logical CPUs, CPU only. TPR at 1%
+FPR is the highest true positive rate whose false positive rate is at most 1%
+on the ROC curve. No Stage 3 synthesis, resource, timing, or power results
+are reported. The sweep plot is `results/bottleneck_sweep.png`.
+
+Takeaway: a simple PCA baseline matches the autoencoder, and a 4-unit
+bottleneck gives the best AUC in the sweep; most top jets are still missed at
+1% FPR, so Stage 1 is a modest baseline rather than a final detector.
+
+## Tests
+- `tests/test_data.py`
+- `tests/test_features.py`
+- `tests/test_model.py`
+- `tests/test_evaluate.py`
+- `tests/test_sweep.py`
+- Run: `.venv/bin/python -m pytest -q` → 41 passed.
