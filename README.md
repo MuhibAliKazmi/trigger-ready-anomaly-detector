@@ -107,6 +107,11 @@ The training script writes the model and scaler to `models/`, which is ignored b
 git. The Stage 3 environment `.venv-stage3` is separate and is not needed for
 Stage 1.
 
+Note: the pinned `qkeras-v3` package reports version 1.3.2 in pip metadata,
+but `qkeras.__version__` reports 1.2.1 at runtime. This mismatch is expected
+and harmless; it is recorded here so the quantization tests run in the same
+environment as Stage 1.
+
 ## Results
 
 These are the computed Stage 1 results: trained on `train.h5`, evaluated on
