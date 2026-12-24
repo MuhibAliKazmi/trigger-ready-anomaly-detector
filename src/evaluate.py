@@ -38,6 +38,16 @@ def anomaly_scores(original: np.ndarray, reconstructed: np.ndarray) -> np.ndarra
     return np.mean(np.square(reconstructed - original), axis=1, dtype=np.float64)
 
 
+def zero_output_scores(features: np.ndarray) -> np.ndarray:
+    """Return per-jet mean squared input as the zero-output baseline score."""
+    features = np.asarray(features, dtype=np.float32)
+    if features.ndim != 2:
+        raise ValueError("features must be two-dimensional")
+    if features.shape[0] == 0:
+        raise ValueError("features must be non-empty")
+    return anomaly_scores(features, np.zeros_like(features))
+
+
 def constituent_count_scores(momenta: np.ndarray) -> np.ndarray:
     """Return the number of non-zero constituent slots for each jet."""
     momenta = np.asarray(momenta)
@@ -106,15 +116,16 @@ def tpr_at_fpr(
 def summarize_seed_metrics(
     per_seed: list[dict[str, float | int]],
     metric_names: tuple[str, ...] = ("roc_auc", "tpr_at_1pct_fpr"),
+    ddof: int = 0,
 ) -> dict[str, float]:
-    """Return mean and population standard deviation of each metric across seeds."""
+    """Return mean and standard deviation of each metric across seeds."""
     if not per_seed:
         raise ValueError("per_seed must contain at least one result")
     summary: dict[str, float] = {}
     for name in metric_names:
         values = np.asarray([float(entry[name]) for entry in per_seed], dtype=np.float64)
         summary[f"{name}_mean"] = float(values.mean())
-        summary[f"{name}_std"] = float(values.std(ddof=0))
+        summary[f"{name}_std"] = float(values.std(ddof=ddof))
     return summary
 
 
