@@ -6,6 +6,7 @@ from src.evaluate import (
     compute_metrics,
     constituent_count_scores,
     pca_reconstruction_scores,
+    zero_output_scores,
     plot_roc_curve,
     plot_score_histogram,
     summarize_seed_metrics,
@@ -125,6 +126,30 @@ def test_summarize_seed_metrics_returns_mean_and_population_std():
     assert summary["tpr_at_1pct_fpr_mean"] == pytest.approx(0.03)
     assert summary["tpr_at_1pct_fpr_std"] == pytest.approx(
         np.std([0.02, 0.04, 0.03])
+    )
+
+
+def test_zero_output_scores_are_mean_squared_input():
+    features = np.array([[3.0, 4.0], [-1.0, 2.0]], dtype=np.float32)
+    scores = zero_output_scores(features)
+    assert scores == pytest.approx(np.array([12.5, 2.5]))
+
+    with pytest.raises(ValueError, match="two-dimensional"):
+        zero_output_scores(features.ravel())
+    with pytest.raises(ValueError, match="non-empty"):
+        zero_output_scores(np.zeros((0, 2), dtype=np.float32))
+
+
+def test_summarize_seed_metrics_supports_ddof_one():
+    per_seed = [
+        {"seed": 0, "roc_auc": 0.80, "tpr_at_1pct_fpr": 0.02},
+        {"seed": 1, "roc_auc": 0.82, "tpr_at_1pct_fpr": 0.04},
+        {"seed": 2, "roc_auc": 0.84, "tpr_at_1pct_fpr": 0.03},
+    ]
+    summary = summarize_seed_metrics(per_seed, ddof=1)
+    assert summary["roc_auc_std"] == pytest.approx(np.std([0.80, 0.82, 0.84], ddof=1))
+    assert summary["tpr_at_1pct_fpr_std"] == pytest.approx(
+        np.std([0.02, 0.04, 0.03], ddof=1)
     )
 
 

@@ -1,0 +1,40 @@
+seed: 42
+
+data:
+  train_path: data/train.h5
+  eval_path: data/val.h5
+  validation_fraction: 0.1
+  cache_file: data/qat_features_cache.npz
+
+model:
+  layer_sizes: [48, 32, 16, 8, 16, 32, 48]
+
+qat:
+  bit_widths: [8, 6, 4, 3]
+  include_float32: false
+  ranges_file: results/qat_ranges.json
+  activation_min_fractional_bits: 2
+  quantizer: quantized_bits(bits, integer, 1, alpha=1); quantized_relu(bits, integer)
+
+training:
+  seeds: [0, 1, 2]
+  epochs: 200
+  batch_size: 256
+  learning_rate: 0.001
+  patience: 10
+
+artifacts:
+  model_dir: models
+  model_file_pattern: qat_capped_autoencoder_{bits}bit_seed{seed}.keras
+  float32_model_file_pattern: stage2_float32_seed{seed}.keras
+  scaler_file: qat_scaler.npz
+  runs_dir: results/qat_capped_runs
+  training_file: results/qat_capped_training.json
+  bitwidths_file: results/qat_capped_bitwidths.json
+  table_file: results/qat_capped_bitwidths.md
+  quantization_check_file: results/qat_capped_quantization_check.json
+
+evaluation:
+  batch_size: 1024
+  timing_batches: 20
+  timing_repeats: 5
